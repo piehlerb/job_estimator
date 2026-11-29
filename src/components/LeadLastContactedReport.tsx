@@ -39,14 +39,14 @@ function daysLabel(days: number): string {
 }
 
 /** Colour for how long a lead has gone without a call or text */
-function stalenessClass(row: LeadContactReportRow): string {
+function stalenessClass(row: Pick<LeadContactReportRow, 'daysSinceContact'>): string {
   if (row.daysSinceContact === undefined) return 'bg-red-100 text-red-800';
   if (row.daysSinceContact > 14) return 'bg-red-50 text-red-700';
   if (row.daysSinceContact > 7) return 'bg-amber-50 text-amber-800';
   return 'bg-green-50 text-green-800';
 }
 
-function LastContactedBadge({ row }: { row: LeadContactReportRow }) {
+export function LastContactedBadge({ row }: { row: Pick<LeadContactReportRow, 'daysSinceContact' | 'lastContactedAt'> }) {
   return (
     <span
       className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${stalenessClass(row)}`}
@@ -57,7 +57,7 @@ function LastContactedBadge({ row }: { row: LeadContactReportRow }) {
   );
 }
 
-function ContactCounts({ row }: { row: LeadContactReportRow }) {
+export function ContactCounts({ row }: { row: LeadContactReportRow }) {
   return (
     <span className="inline-flex items-center gap-3 text-sm tabular-nums text-slate-600">
       <span className="inline-flex items-center gap-1" title="Calls">
@@ -74,7 +74,7 @@ function ContactCounts({ row }: { row: LeadContactReportRow }) {
   );
 }
 
-function PhoneLink({ phone }: { phone?: string }) {
+export function PhoneLink({ phone }: { phone?: string }) {
   if (!phone) return null;
   return (
     <a href={`tel:${phone}`} className="text-xs text-slate-500 underline-offset-2 hover:text-[#4d7820] hover:underline">
