@@ -6,7 +6,12 @@ import { normalizeChipBlendName } from '../lib/syncHelpers';
 import { chipInventoryKey, findChipInventoryItem, jobChipType, type ChipTypeLookup } from '../lib/chipInventory';
 import { findCoatingSku } from '../lib/coatingSkus';
 import { resolveJobMaterials, ResolvedMaterials, ResolvedCoatingLine } from '../lib/materialAllocation';
-import { projectInventoryAfterJobs, type ProjectedLine, type ProjectionNeed } from '../lib/inventoryProjection';
+import {
+  projectInventoryAfterJobs,
+  stockRequiredWithReclaim,
+  type ProjectedLine,
+  type ProjectionNeed,
+} from '../lib/inventoryProjection';
 import {
   Job,
   Costs,
@@ -319,23 +324,6 @@ export default function JobSummaryModal({
 
     const moistureMitigation = activeRows.reduce((s, r) => s + r.moistureMitigationGallons, 0);
 
-    // Reclaimed chip goes back into inventory after each job, so the net chip
-    // required is what the jobs use less what they reclaim (matches the
-    // running balance in each job's Inventory After Job)
-    const reclaimRate = (currentPricing.chipReclaimRate ?? 0) / 100;
-
-    // Group jobs by blend + chip type (each is its own inventory item, shared by
-    // every system using that chip)
-    const chipBuckets = new Map<string, { blend: string; chipType?: string; required: number }>();
-    for (const r of activeRows) {
-      if (r.chipBlend && r.chipLbs > 0) {
-        const key = chipInventoryKey(r.chipBlend, r.chipType);
-        const bucket = chipBuckets.get(key) ?? { blend: r.chipBlend, chipType: r.chipType, required: 0 };
-        bucket.required += r.chipLbs * (1 - reclaimRate);
-        chipBuckets.set(key, bucket);
-      }
-    }
-
     // Aggregate resolved tint lines by color
     const tintByColor: Record<string, number> = {};
     for (const r of activeRows) {
@@ -344,15 +332,6 @@ export default function JobSummaryModal({
       }
     }
 
-    const chipTotals = [...chipBuckets.entries()]
-      .map(([key, bucket]) => ({
-        key,
-        label: bucket.chipType ? `${bucket.blend} (${bucket.chipType})` : bucket.blend,
-        required: bucket.required,
-        onHand: findChipInventoryItem(chipInventory, bucket.blend, bucket.chipType, chipTypeForSystem)?.pounds ?? 0,
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-
     // All tint colors: union of required colors + inventory colors
     const allTintColorsSet = new Set<string>([
       ...Object.keys(tintByColor),
@@ -360,8 +339,11 @@ export default function JobSummaryModal({
     ]);
     const allTintColors = [...allTintColorsSet].sort();
 
-    return { coatingTotals, moistureMitigation, chipTotals, tintByColor, allTintColors, reclaimRate };
-  }, [jobMaterials, ignoredJobIds, chipInventory, chipTypeForSystem, tintInventory, currentPricing]);
+    return { coatingTotals, moistureMitigation, tintByColor, allTintColors };
+  }, [jobMaterials, ignoredJobIds, tintInventory]);
+
+  // Share of the chip each job uses that is reclaimed back into inventory after it
+  const reclaimRate = (currentPricing.chipReclaimRate ?? 0) / 100;
 
   // Inventory left after each active job, drawn down in install date order
   const projection = useMemo(() => {
@@ -403,8 +385,30 @@ export default function JobSummaryModal({
         }
         return { id: r.job.id, needs };
       });
-    return projectInventoryAfterJobs(activeJobs, totals.reclaimRate);
-  }, [jobMaterials, ignoredJobIds, coatingInventory, miscInventory, chipInventory, chipTypeForSystem, tintInventory, totals.reclaimRate]);
+    return projectInventoryAfterJobs(activeJobs, reclaimRate);
+  }, [jobMaterials, ignoredJobIds, coatingInventory, miscInventory, chipInventory, chipTypeForSystem, tintInventory, reclaimRate]);
+
+  // Chip totals, one row per blend + chip type (each is its own inventory item,
+  // shared by every system using that chip). Required is the stock needed to get
+  // through every job in install order, counting chip reclaimed from earlier jobs.
+  const chipTotals = useMemo(() => {
+    const buckets = new Map<string, { blend: string; chipType?: string; amounts: number[] }>();
+    for (const r of jobMaterials) {
+      if (ignoredJobIds.has(r.job.id) || !r.chipBlend || !(r.chipLbs > 0)) continue;
+      const key = chipInventoryKey(r.chipBlend, r.chipType);
+      const bucket = buckets.get(key) ?? { blend: r.chipBlend, chipType: r.chipType, amounts: [] };
+      bucket.amounts.push(r.chipLbs); // jobMaterials is in install date order
+      buckets.set(key, bucket);
+    }
+    return [...buckets.entries()]
+      .map(([key, bucket]) => ({
+        key,
+        label: bucket.chipType ? `${bucket.blend} (${bucket.chipType})` : bucket.blend,
+        required: stockRequiredWithReclaim(bucket.amounts, reclaimRate),
+        onHand: findChipInventoryItem(chipInventory, bucket.blend, bucket.chipType, chipTypeForSystem)?.pounds ?? 0,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [jobMaterials, ignoredJobIds, chipInventory, chipTypeForSystem, reclaimRate]);
 
   const toggleExpanded = (jobId: string) => {
     setExpandedJobIds((prev) => {
@@ -671,9 +675,9 @@ export default function JobSummaryModal({
             <p className="text-xs text-slate-500 mt-0.5">
               Based on {activeCount} active job{activeCount !== 1 ? 's' : ''}.
               {' '}Difference = On Hand − Required.
-              {totals.reclaimRate > 0 && (
+              {reclaimRate > 0 && chipTotals.length > 0 && (
                 <span className="ml-1 text-gf-dark-green font-medium">
-                  Chip quantities reflect {(totals.reclaimRate * 100).toFixed(0)}% reclaim rate.
+                  Chip required counts {(reclaimRate * 100).toFixed(0)}% reclaimed from each job toward the jobs after it.
                 </span>
               )}
             </p>
@@ -714,19 +718,16 @@ export default function JobSummaryModal({
                   />
                 )}
 
-                {/* Chip by blend + system — required is net of reclaim */}
-                {totals.chipTotals.map((chip) => {
-                  if (chip.required === 0) return null;
-                  return (
-                    <MaterialRow
-                      key={chip.key}
-                      label={`Chip — ${chip.label}`}
-                      unit="lbs"
-                      required={chip.required}
-                      onHand={chip.onHand}
-                    />
-                  );
-                })}
+                {/* Chip by blend + chip type: stock needed for every job, net of reclaim between jobs */}
+                {chipTotals.map((chip) => (
+                  <MaterialRow
+                    key={chip.key}
+                    label={`Chip — ${chip.label}`}
+                    unit="lbs"
+                    required={chip.required}
+                    onHand={chip.onHand}
+                  />
+                ))}
 
                 {/* Tint by color */}
                 {totals.allTintColors.map((color) => {
