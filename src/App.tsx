@@ -37,6 +37,8 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editingJobId, setEditingJobId] = useState<string | null>(null);
   const [leadIdForNewJob, setLeadIdForNewJob] = useState<string | null>(null);
+  // Lead to open when the Leads page is reached from a report
+  const [focusLeadId, setFocusLeadId] = useState<string | null>(null);
   const [returnPage, setReturnPage] = useState<Page>('dashboard');
   const [offlineMode, setOfflineMode] = useState(false);
   const isOnline = useOnlineStatus();
@@ -220,6 +222,7 @@ function App() {
     setCurrentPage(target);
     if (jobId) setEditingJobId(jobId);
     if (target !== 'new-job' || !jobId) setLeadIdForNewJob(null);
+    setFocusLeadId(null);
     if (returnTo) {
       setReturnPage(returnTo);
     } else if (currentPage !== 'edit-job' && currentPage !== 'new-job' && currentPage !== 'job-sheet') {
@@ -242,6 +245,17 @@ function App() {
     setLeadIdForNewJob(leadId);
     setReturnPage('leads');
     setCurrentPage('new-job');
+    setSidebarOpen(false);
+  };
+
+  const canOpenLeads = !organization || isPageAllowed('leads', permissions);
+
+  // Open one lead from a report; the Leads page sends the user back here when done
+  const handleOpenLead = (leadId: string) => {
+    if (!canOpenLeads) return;
+    setReturnPage(currentPage);
+    setCurrentPage('leads');
+    setFocusLeadId(leadId);
     setSidebarOpen(false);
   };
 
@@ -334,12 +348,18 @@ function App() {
         <Calendar onEditJob={(id) => handleNavigation('edit-job', id)} />
       )}
       {currentPage === 'reporting' && (
-        <Reporting onEditJob={(id) => handleNavigation('edit-job', id)} />
+        <Reporting
+          onEditJob={(id) => handleNavigation('edit-job', id)}
+          onOpenLead={canOpenLeads ? handleOpenLead : undefined}
+        />
       )}
       {currentPage === 'leads' && (
         <Leads
+          key={focusLeadId ?? 'all'}
           onNewJobFromLead={handleNewJobFromLead}
           onEditJob={(id) => handleNavigation('edit-job', id)}
+          focusLeadId={focusLeadId ?? undefined}
+          onBack={focusLeadId ? () => handleNavigation(returnPage) : undefined}
         />
       )}
       {currentPage === 'customers' && (

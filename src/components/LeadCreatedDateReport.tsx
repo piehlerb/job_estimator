@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import LeadQualityBreakdown from './LeadQualityBreakdown';
+import LeadNameLink from './LeadNameLink';
 import { leadTerritory } from '../lib/leadReporting';
 import type { Lead, LeadAppointment } from '../types';
 
@@ -12,6 +13,8 @@ interface LeadDayRow {
 interface LeadCreatedDateReportProps {
   leads: Lead[];
   appointments: LeadAppointment[];
+  /** Opens a lead; omitted when the viewer can't open the Leads page */
+  onOpenLead?: (leadId: string) => void;
 }
 
 interface LeadCreationChartProps {
@@ -183,7 +186,7 @@ function LeadCreationChart({ rows, sources, colors }: LeadCreationChartProps) {
   );
 }
 
-export default function LeadCreatedDateReport({ leads, appointments }: LeadCreatedDateReportProps) {
+export default function LeadCreatedDateReport({ leads, appointments, onOpenLead }: LeadCreatedDateReportProps) {
   const [startDate, setStartDate] = useState(getPriorThirtyDaysStart);
   const [endDate, setEndDate] = useState(getToday);
 
@@ -333,7 +336,7 @@ export default function LeadCreatedDateReport({ leads, appointments }: LeadCreat
                       <tr key={lead.id} className="align-top transition-colors hover:bg-slate-50/80">
                         <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-600 sm:px-5">{formatCreatedAt(lead.createdAt)}</td>
                         <td className="px-4 py-3">
-                          <p className="font-medium text-slate-900">{getLeadName(lead)}</p>
+                          <LeadNameLink leadId={lead.id} onOpenLead={onOpenLead}>{getLeadName(lead)}</LeadNameLink>
                           {(lead.phone || lead.email) && (
                             <p className="mt-0.5 text-xs text-slate-500">{[lead.phone, lead.email].filter(Boolean).join(' · ')}</p>
                           )}
