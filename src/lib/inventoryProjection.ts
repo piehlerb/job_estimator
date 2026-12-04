@@ -74,3 +74,28 @@ export function projectInventoryAfterJobs(
 
   return result;
 }
+
+/**
+ * Stock needed up front to get through a run of jobs that use the same
+ * reclaimable material, in install order.
+ *
+ * Each job needs its full amount on hand when it starts; afterwards a share of
+ * what it used (the reclaim rate) goes back into inventory for the next job.
+ * The answer is the most stock the run ever needs at once: the largest value,
+ * over each job, of everything used up to and including that job less what the
+ * earlier jobs reclaimed.
+ *
+ * e.g. 100, 80, 100 lbs at 50%: 100, then 180 − 50 = 130, then 280 − 90 = 190.
+ */
+export function stockRequiredWithReclaim(amounts: number[], reclaimRate = 0): number {
+  let used = 0;
+  let reclaimed = 0;
+  let required = 0;
+  for (const amount of amounts) {
+    if (!(amount > 0)) continue;
+    used += amount;
+    required = Math.max(required, used - reclaimed);
+    reclaimed += amount * reclaimRate;
+  }
+  return required;
+}

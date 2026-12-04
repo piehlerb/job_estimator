@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { projectInventoryAfterJobs, type ProjectionNeed } from './inventoryProjection.js';
+import { projectInventoryAfterJobs, stockRequiredWithReclaim, type ProjectionNeed } from './inventoryProjection.js';
 
 const coat = (amount: number, onHand = 10): ProjectionNeed => ({
   key: 'coating:topA:Original:',
@@ -97,5 +97,31 @@ describe('projectInventoryAfterJobs', () => {
     );
     assert.equal(result.get('b')![0].reclaimed, 0);
     assert.equal(result.get('b')![0].after, 2);
+  });
+});
+
+describe('stockRequiredWithReclaim', () => {
+  test('one job needs its full amount, whatever the reclaim rate', () => {
+    assert.equal(stockRequiredWithReclaim([92.8], 0.5), 92.8);
+  });
+
+  test('chip reclaimed from each job counts toward the jobs after it', () => {
+    // Job 1: 100. Job 2: 50 left from job 1's reclaim, so 30 more (130).
+    // Job 3: 40 back from job 2, so 60 more (190).
+    assert.equal(stockRequiredWithReclaim([100, 80, 100], 0.5), 190);
+  });
+
+  test('a small later job needs nothing beyond what earlier jobs reclaim', () => {
+    // 50 comes back from job 1, more than job 2's 10
+    assert.equal(stockRequiredWithReclaim([100, 10], 0.5), 100);
+  });
+
+  test('with no reclaim it is the sum of the jobs', () => {
+    assert.equal(stockRequiredWithReclaim([100, 80, 100]), 280);
+  });
+
+  test('skips zero amounts', () => {
+    assert.equal(stockRequiredWithReclaim([0, 40, 0], 0.5), 40);
+    assert.equal(stockRequiredWithReclaim([], 0.5), 0);
   });
 });
