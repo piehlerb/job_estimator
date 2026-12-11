@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   CalendarDays,
   CheckCircle2,
   Clock,
@@ -14,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { deleteLead, getAllJobs, getAllLeadAppointments, getAllLeads, updateLead } from '../lib/db';
 import { useCanEdit } from '../hooks/useAreaAccess';
 import ViewOnlyNotice from '../components/ViewOnlyNotice';
@@ -48,6 +49,10 @@ import type {
 interface LeadsProps {
   onNewJobFromLead: (leadId: string) => void;
   onEditJob: (jobId: string) => void;
+  /** Lead to open on arrival (e.g. clicked in a report) */
+  focusLeadId?: string;
+  /** Returns to where the lead was opened from; closing that lead's editor goes back too */
+  onBack?: () => void;
 }
 
 const TERMINAL_STAGES = new Set<LeadStage>(['Won', 'Lost', 'Disqualified']);
@@ -165,7 +170,7 @@ function appointmentBadgeClass(status?: LeadAppointment['status']): string {
 // Column layout for the lead list on wide screens; narrower screens stack each lead as a card
 const LEAD_ROW_GRID = 'xl:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,0.9fr)] xl:gap-4';
 
-export default function Leads({ onNewJobFromLead, onEditJob }: LeadsProps) {
+export default function Leads({ onNewJobFromLead, onEditJob, focusLeadId, onBack }: LeadsProps) {
   const canEdit = useCanEdit('leads');
   const canCreateJobs = useCanEdit('jobs');
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -185,6 +190,8 @@ export default function Leads({ onNewJobFromLead, onEditJob }: LeadsProps) {
   const [savingEdit, setSavingEdit] = useState(false);
   const { saved: editSaved, flashSaved: flashEditSaved } = useSaveFlash();
   const [deletingLeadId, setDeletingLeadId] = useState<string | null>(null);
+  const [highlightedLeadId, setHighlightedLeadId] = useState<string | null>(null);
+  const focusHandledRef = useRef(false);
 
   useEffect(() => {
     loadData();
@@ -336,7 +343,21 @@ export default function Leads({ onNewJobFromLead, onEditJob }: LeadsProps) {
     setEditingLead(null);
     setEditForm(EMPTY_LEAD_FORM);
     setEditError('');
+    if (editingLead?.id === focusLeadId) onBack?.();
   };
+
+  // Arriving from a report: open that lead (or point it out when view-only)
+  useEffect(() => {
+    if (!focusLeadId || loading || focusHandledRef.current) return;
+    focusHandledRef.current = true;
+    const lead = leads.find((item) => item.id === focusLeadId && !item.deleted);
+    if (!lead) return;
+    setHighlightedLeadId(lead.id);
+    if (canEdit) openEditLead(lead);
+    requestAnimationFrame(() => {
+      document.getElementById(`lead-row-${lead.id}`)?.scrollIntoView({ block: 'center' });
+    });
+  }, [focusLeadId, loading, leads, canEdit]);
 
   const handleEditStageChange = (stage: LeadStage) => {
     setEditForm((current) => ({
@@ -383,6 +404,7 @@ export default function Leads({ onNewJobFromLead, onEditJob }: LeadsProps) {
       flashEditSaved(() => {
         setEditingLead(null);
         setEditForm(EMPTY_LEAD_FORM);
+        if (nextLead.id === focusLeadId) onBack?.();
       });
     } catch (error) {
       console.error('Error saving lead:', error);
@@ -424,6 +446,16 @@ export default function Leads({ onNewJobFromLead, onEditJob }: LeadsProps) {
 
   return (
     <div className="p-3 sm:p-4 md:p-6 lg:p-8 max-w-7xl mx-auto">
+      {onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-gf-dark-green hover:underline"
+        >
+          <ArrowLeft size={16} />
+          Back
+        </button>
+      )}
       <div className="mb-4 sm:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Leads</h1>
@@ -567,7 +599,13 @@ export default function Leads({ onNewJobFromLead, onEditJob }: LeadsProps) {
                   const contacts = summarizeLeadContacts(lead);
 
                   return (
-                    <div key={lead.id} className={`grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 px-4 py-4 hover:bg-slate-50/60 ${LEAD_ROW_GRID}`}>
+                    <div
+                      key={lead.id}
+                      id={`lead-row-${lead.id}`}
+                      className={`grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 px-4 py-4 ${
+                        highlightedLeadId === lead.id ? 'bg-lime-50 ring-2 ring-inset ring-gf-lime' : 'hover:bg-slate-50/60'
+                      } ${LEAD_ROW_GRID}`}
+                    >
                       <div className="min-w-0 sm:col-span-2 xl:col-span-1">
                         <div className="font-semibold text-slate-900 break-words">{displayName}</div>
                         <div className="mt-1 space-y-0.5 text-xs text-slate-500">

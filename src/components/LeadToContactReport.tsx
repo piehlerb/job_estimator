@@ -14,9 +14,12 @@ import {
 } from '../lib/leadToContactReport';
 import { stageBadgeClass } from '../lib/leadStageStyles';
 import { ContactCounts, LastContactedBadge, PhoneLink } from './LeadLastContactedReport';
+import LeadNameLink from './LeadNameLink';
 
 interface LeadToContactReportProps {
   leads: Lead[];
+  /** Opens a lead; omitted when the viewer can't open the Leads page */
+  onOpenLead?: (leadId: string) => void;
 }
 
 const REPORT_STAGES = LEAD_STAGES.filter((stage) => !LEAD_CONTACT_REPORT_EXCLUDED_STAGES.has(stage));
@@ -96,7 +99,7 @@ function CreatedCell({ row }: { row: ToContactRow }) {
   );
 }
 
-export default function LeadToContactReport({ leads }: LeadToContactReportProps) {
+export default function LeadToContactReport({ leads, onOpenLead }: LeadToContactReportProps) {
   const [group, setGroup] = useState<ToContactGroup>('not-responded');
   // Fresh leads want speed; leads already talking want whoever has waited longest
   const [sortByGroup, setSortByGroup] = useState<Record<ToContactGroup, ToContactSort>>({
@@ -335,7 +338,7 @@ export default function LeadToContactReport({ leads }: LeadToContactReportProps)
                 <li key={row.lead.id} className="px-4 py-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-slate-900">{leadName(row.lead)}</p>
+                      <LeadNameLink leadId={row.lead.id} onOpenLead={onOpenLead} className="truncate">{leadName(row.lead)}</LeadNameLink>
                       <div className="flex flex-wrap items-center gap-x-3">
                         <PhoneLink phone={row.lead.phone} />
                         <TextLink phone={row.lead.phone} />
@@ -372,7 +375,7 @@ export default function LeadToContactReport({ leads }: LeadToContactReportProps)
                   {rows.map((row) => (
                     <tr key={row.lead.id} className="align-top transition-colors hover:bg-slate-50/80">
                       <td className="px-4 py-3 sm:px-5">
-                        <p className="whitespace-nowrap font-medium text-slate-900">{leadName(row.lead)}</p>
+                        <LeadNameLink leadId={row.lead.id} onOpenLead={onOpenLead} className="whitespace-nowrap">{leadName(row.lead)}</LeadNameLink>
                         <div className="flex flex-wrap items-center gap-x-3">
                           <PhoneLink phone={row.lead.phone} />
                           <TextLink phone={row.lead.phone} />

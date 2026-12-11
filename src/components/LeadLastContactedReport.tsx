@@ -9,9 +9,12 @@ import {
   type LeadContactReportRow,
 } from '../lib/leadContactReport';
 import { stageBadgeClass } from '../lib/leadStageStyles';
+import LeadNameLink from './LeadNameLink';
 
 interface LeadLastContactedReportProps {
   leads: Lead[];
+  /** Opens a lead; omitted when the viewer can't open the Leads page */
+  onOpenLead?: (leadId: string) => void;
 }
 
 const REPORT_STAGES = LEAD_STAGES.filter((stage) => !LEAD_CONTACT_REPORT_EXCLUDED_STAGES.has(stage));
@@ -83,7 +86,7 @@ export function PhoneLink({ phone }: { phone?: string }) {
   );
 }
 
-export default function LeadLastContactedReport({ leads }: LeadLastContactedReportProps) {
+export default function LeadLastContactedReport({ leads, onOpenLead }: LeadLastContactedReportProps) {
   const [order, setOrder] = useState<LeadContactReportOrder>('stalest');
   const [selectedStages, setSelectedStages] = useState<Set<LeadStage>>(() => new Set(REPORT_STAGES));
 
@@ -213,7 +216,7 @@ export default function LeadLastContactedReport({ leads }: LeadLastContactedRepo
                 <li key={row.lead.id} className="px-4 py-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-slate-900">{leadName(row.lead)}</p>
+                      <LeadNameLink leadId={row.lead.id} onOpenLead={onOpenLead} className="truncate">{leadName(row.lead)}</LeadNameLink>
                       <PhoneLink phone={row.lead.phone} />
                     </div>
                     <LastContactedBadge row={row} />
@@ -246,7 +249,7 @@ export default function LeadLastContactedReport({ leads }: LeadLastContactedRepo
                   {rows.map((row) => (
                     <tr key={row.lead.id} className="align-top transition-colors hover:bg-slate-50/80">
                       <td className="px-4 py-3 sm:px-5">
-                        <p className="whitespace-nowrap font-medium text-slate-900">{leadName(row.lead)}</p>
+                        <LeadNameLink leadId={row.lead.id} onOpenLead={onOpenLead} className="whitespace-nowrap">{leadName(row.lead)}</LeadNameLink>
                         <PhoneLink phone={row.lead.phone} />
                       </td>
                       <td className="px-4 py-3">

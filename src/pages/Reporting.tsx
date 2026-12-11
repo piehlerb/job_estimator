@@ -73,11 +73,35 @@ function getDefaultExpStart() {
   return `${d.getFullYear()}-01-01`;
 }
 
-interface ReportingProps {
-  onEditJob: (id: string) => void;
+const REPORT_VIEWS: ReportView[] = ['tags', 'monthly-won', 'employee-hours', 'expenses', 'spread-rates', 'lead-tracking', 'leads-by-created-date', 'leads-last-contacted', 'leads-to-contact', 'zip-geography'];
+const ACTIVE_VIEW_KEY = 'reporting.activeView';
+
+// Remember the open report so coming back from a job or lead lands on the same tab
+function readStoredView(): ReportView {
+  try {
+    const stored = sessionStorage.getItem(ACTIVE_VIEW_KEY);
+    if (stored && (REPORT_VIEWS as string[]).includes(stored)) return stored as ReportView;
+  } catch {
+    // storage unavailable (private mode etc.)
+  }
+  return 'tags';
 }
 
-export default function Reporting({ onEditJob }: ReportingProps) {
+function storeView(view: ReportView) {
+  try {
+    sessionStorage.setItem(ACTIVE_VIEW_KEY, view);
+  } catch {
+    // storage unavailable (private mode etc.)
+  }
+}
+
+interface ReportingProps {
+  onEditJob: (id: string) => void;
+  /** Opens a lead on the Leads page; omitted when the viewer can't open Leads */
+  onOpenLead?: (id: string) => void;
+}
+
+export default function Reporting({ onEditJob, onOpenLead }: ReportingProps) {
   const canEditSpend = useCanEdit('reporting');
   const canEditJobs = useCanEdit('jobs');
   const [jobsWithCalc, setJobsWithCalc] = useState<JobWithCalc[]>([]);
@@ -85,7 +109,11 @@ export default function Reporting({ onEditJob }: ReportingProps) {
   const [loading, setLoading] = useState(true);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyMessage, setHistoryMessage] = useState('');
-  const [activeView, setActiveView] = useState<ReportView>('tags');
+  const [activeView, setActiveViewState] = useState<ReportView>(readStoredView);
+  const setActiveView = (view: ReportView) => {
+    setActiveViewState(view);
+    storeView(view);
+  };
 
   // Tag report filters
   const [statusFilter, setStatusFilter] = useState<JobStatus[]>(['Pending', 'Verbal', 'Won', 'Lost']);
@@ -1265,9 +1293,9 @@ export default function Reporting({ onEditJob }: ReportingProps) {
           )}
 
           {/* ===== LEADS BY CREATED DATE ===== */}
-          {activeView === 'leads-by-created-date' && <LeadCreatedDateReport leads={leads} appointments={leadAppointments} />}
-          {activeView === 'leads-last-contacted' && <LeadLastContactedReport leads={leads} />}
-          {activeView === 'leads-to-contact' && <LeadToContactReport leads={leads} />}
+          {activeView === 'leads-by-created-date' && <LeadCreatedDateReport leads={leads} appointments={leadAppointments} onOpenLead={onOpenLead} />}
+          {activeView === 'leads-last-contacted' && <LeadLastContactedReport leads={leads} onOpenLead={onOpenLead} />}
+          {activeView === 'leads-to-contact' && <LeadToContactReport leads={leads} onOpenLead={onOpenLead} />}
 
           {/* ===== LEAD TRACKING ===== */}
           {activeView === 'lead-tracking' && <LeadTrackingReport leads={leads} appointments={leadAppointments} spendRecords={adSpendRecords} saveSpend={handleSaveSpend} canEditSpend={canEditSpend} />}
