@@ -185,8 +185,10 @@ export default function Layout({
 
   const syncLabel = !isOnline ? 'Offline' : !user ? 'Online' : isSyncing ? 'Syncing…' : 'Synced';
 
+  // h-dvh, not h-screen: on iOS Safari 100vh includes the area behind the
+  // browser toolbar, which pushed the bottom nav below the visible screen.
   return (
-    <div className="flex h-screen bg-slate-200 md:bg-[#f6f7f9] overflow-hidden">
+    <div className="flex h-dvh bg-slate-200 md:bg-[#f6f7f9] overflow-hidden">
       {/* Backdrop overlay for mobile sidebar */}
       {sidebarOpen && (
         <div
